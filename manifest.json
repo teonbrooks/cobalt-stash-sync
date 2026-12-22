@@ -1,7 +1,7 @@
 {
   "id": "stash-sync",
   "name": "Stash Sync",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "minAppVersion": "1.13.0",
   "description": "Push Web Clipper notes to the Stash app on a Kobo running Cobalt, and merge read/tag changes back into frontmatter.",
   "author": "Teon Brooks",

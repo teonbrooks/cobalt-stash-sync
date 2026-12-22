@@ -7,9 +7,10 @@ Read your clipping backlog on a Kobo, mark articles read and tag them from the d
 ## Requirements
 
 - A Kobo e-reader running [Cobalt](https://github.com/BandarLabs/Cobalt), with the **Stash** app installed on it.
+- A Kobo set up once over USB with `kobo setup`.
 - A version of the `kobo` command-line tool that has `kobo stash sync`, built or installed on the same computer that runs Obsidian (see [Cobalt's install instructions](https://github.com/BandarLabs/Cobalt/blob/main/docs/INSTALL.md)).
 - Obsidian on desktop. This plugin shells out to `kobo`, so it cannot run on Obsidian mobile.
-- Notes clipped with Obsidian Web Clipper, with `read` and `tags` frontmatter fields — which is what Web Clipper writes by default.
+- Notes clipped with Obsidian Web Clipper. The `read` and `tags` frontmatter fields are added if a note doesn't have them.
 
 > **Note:** this plugin needs `kobo stash sync`, which arrives with Cobalt 0.3.83 and Stash 0.1.1 on both the reader and the computer. These may still be in beta. Until your `kobo` has the command, syncing fails. Before the first real sync, preview the changes from a terminal, which writes nothing:
 >
@@ -48,25 +49,33 @@ You can also find it by hand: on the Kobo, go to **Settings → Wi-Fi**, tap the
 
 ## Setup
 
-Once installed, open **Settings → Stash Sync** in Obsidian and fill in:
+Once installed, open **Settings → Stash Sync** in Obsidian. The defaults work if `kobo setup` has saved your reader and Obsidian can find `kobo`:
 
 | Setting | What it is |
 |---|---|
 | **Kobo address** | Optional. Leave blank to use the reader saved by `kobo setup`, or enter an IP address from `kobo devices`, e.g. `192.168.1.173`. |
-| **kobo CLI path** | Path to the `kobo` binary. If it's on your `PATH`, the default `kobo` works as-is; otherwise give the full path (e.g. `/Users/you/codespace/Cobalt/target/release/kobo`). |
+| **kobo CLI path** | Path to the `kobo` binary. Apps opened from the macOS Dock don't see your shell's `PATH`, so you will likely need the full path, which `which kobo` prints in a terminal. |
 | **Clippings folder** | The folder in this vault where Web Clipper saves notes, relative to the vault root. Defaults to `Clippings`. |
-| **Sync interval (minutes)** | How often to push and pull automatically while Obsidian is open. Set to `0` to turn off automatic syncing and sync only on demand. |
+| **Sync interval (minutes)** | How often to sync automatically while Obsidian is open. Set to `0` to turn off automatic syncing and sync only on demand. |
 
 ## Using it
 
 - **Sync now** — the refresh icon in the left ribbon, or the command palette's **Sync with Kobo now**. Merges whatever was marked read or tagged on the device into your notes, then updates the notes on the device.
 - **Automatic sync** — runs on the interval you set, plus once when Obsidian starts. It fails silently on a quiet tick (the reader asleep or unreachable is normal, not an error); a manual sync reports what went wrong if something's actually broken.
 
-A manual sync reports what was updated and pushed in a small notice in the bottom corner.
+A manual sync reports what was updated and sent in a small notice.
 
 ## How it works
 
-Each sync runs `kobo stash sync` on your Web Clipper folder. It reads the changes queued by the Stash app, writes `read` and added `tags` into the matching notes' frontmatter, and then pushes the folder to the device. A note that changed on your computer since the last push is skipped and reported instead of overwritten.
+Each sync runs `kobo stash sync` on your Web Clipper folder:
+
+1. It reads the changes queued by the Stash app.
+2. It writes `read` and added `tags` into the frontmatter of notes that haven't changed since the last sync. It never removes tags.
+3. It sends the folder to the device. Only new and changed note bodies are transferred, and notes over 1 MiB are skipped.
+
+The device is made to match the folder, including read notes. A note you delete from the folder is removed from the reader on the next sync. Nothing on your computer is deleted.
+
+A change is skipped if its note was edited on your computer after you sent it, or if its frontmatter is too complex to edit safely. It stays queued and is reported again on each sync until you make the same change in the note by hand, or undo it on the reader. Automatic syncs don't show this, so run **Sync with Kobo now** now and then.
 
 ## System access
 
