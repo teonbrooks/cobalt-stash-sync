@@ -11,6 +11,12 @@ Read your clipping backlog on a Kobo, mark articles read and tag them from the d
 - Obsidian on desktop. This plugin shells out to `kobo`, so it cannot run on Obsidian mobile.
 - Notes clipped with Obsidian Web Clipper, with `read` and `tags` frontmatter fields — which is what Web Clipper writes by default.
 
+> **Note:** this plugin needs `kobo stash sync`, which arrives with Cobalt 0.3.83 and Stash 0.1.1 on both the reader and the computer. These may still be in beta. Until your `kobo` has the command, syncing fails. Before the first real sync, preview the changes from a terminal, which writes nothing:
+>
+> ```sh
+> kobo stash sync /path/to/vault/Clippings --dry-run
+> ```
+
 ## Installing
 
 This plugin isn't in Obsidian's official Community Plugins directory (yet), so install it with [BRAT](https://github.com/TfTHacker/obsidian42-brat):
