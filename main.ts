@@ -5,12 +5,8 @@ import {
 	Plugin,
 	PluginSettingTab,
 	SettingDefinitionItem,
-	TFile,
-	normalizePath,
 } from "obsidian";
 import * as childProcess from "child_process";
-import * as fsModule from "fs";
-import * as osModule from "os";
 import * as pathModule from "path";
 
 /** Explicit shapes for exactly the Node APIs this plugin calls, so a type
@@ -29,44 +25,21 @@ const typedChildProcess = childProcess as {
 	) => void;
 };
 const execFile = typedChildProcess.execFile;
-const typedFs = fsModule as {
-	promises: {
-		mkdtemp(prefix: string): Promise<string>;
-		readdir(path: string): Promise<string[]>;
-		readFile(path: string, encoding: "utf8"): Promise<string>;
-		rm(path: string, options: { recursive: boolean; force: boolean }): Promise<void>;
-	};
-};
-const fs = typedFs.promises;
 const path = pathModule as { join(...segments: string[]): string };
-const os = osModule as { tmpdir(): string };
 
-interface ClippingsSyncSettings {
+interface StashSyncSettings {
 	deviceHost: string;
 	koboPath: string;
 	clippingsFolder: string;
 	pollMinutes: number;
 }
 
-const DEFAULT_SETTINGS: ClippingsSyncSettings = {
+const DEFAULT_SETTINGS: StashSyncSettings = {
 	deviceHost: "",
 	koboPath: "kobo",
 	clippingsFolder: "Clippings",
 	pollMinutes: 20,
 };
-
-interface PendingEdit {
-	path: string;
-	read: boolean;
-	added_tags: string[];
-}
-
-// The Cobalt CLI's `kobo export` names the received file from the export's
-// title, sanitized to plain characters. `apps/clippings` always publishes
-// its sync export titled "Clippings sync", so this is deterministic, not a
-// guess — see `Export::new`'s title in apps/clippings/src/main.rs and
-// `filename()` in crates/kobo-cli/src/exports.rs.
-const EXPORT_TITLE = "Clippings sync";
 
 function run(command: string, args: string[]): Promise<string> {
 	return new Promise((resolve, reject) => {
@@ -85,42 +58,26 @@ function run(command: string, args: string[]): Promise<string> {
 	});
 }
 
-export default class ClippingsSyncPlugin extends Plugin {
-	settings: ClippingsSyncSettings = DEFAULT_SETTINGS;
+export default class StashSyncPlugin extends Plugin {
+	settings: StashSyncSettings = DEFAULT_SETTINGS;
 	private pollHandle: number | null = null;
 
 	async onload() {
 		await this.loadSettings();
 
-		this.addRibbonIcon("refresh-cw", "Sync clippings with Kobo", async () => {
+		this.addRibbonIcon("refresh-cw", "Sync Stash with Kobo", async () => {
 			await this.syncNow(true);
 		});
 
 		this.addCommand({
-			id: "push-to-kobo",
-			name: "Push clippings to Kobo",
-			callback: async () => {
-				await this.guarded(() => this.push(), "Push");
-			},
-		});
-
-		this.addCommand({
-			id: "pull-from-kobo",
-			name: "Pull & merge changes from Kobo",
-			callback: async () => {
-				await this.guarded(() => this.pull(), "Pull");
-			},
-		});
-
-		this.addCommand({
 			id: "sync-with-kobo",
-			name: "Sync with Kobo now (push, then pull)",
+			name: "Sync with Kobo now",
 			callback: async () => {
 				await this.syncNow(true);
 			},
 		});
 
-		this.addSettingTab(new ClippingsSyncSettingTab(this.app, this));
+		this.addSettingTab(new StashSyncSettingTab(this.app, this));
 
 		this.armPolling();
 		// Give Obsidian a moment to finish indexing the vault before the
@@ -137,7 +94,7 @@ export default class ClippingsSyncPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		const saved = (await this.loadData()) as Partial<ClippingsSyncSettings> | null;
+		const saved = (await this.loadData()) as Partial<StashSyncSettings> | null;
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, saved ?? {});
 	}
 
@@ -165,37 +122,21 @@ export default class ClippingsSyncPlugin extends Plugin {
 		}
 	}
 
-	/** Push then pull. `announce` controls whether a quiet failure (the
-	 * reader asleep, nothing to sync) surfaces a Notice — on for a manual
-	 * "sync now", off for the background poll, which should not nag every
-	 * tick just because the Kobo is asleep. */
+	/** `announce` controls whether a quiet failure (the reader asleep,
+	 * nothing to sync) surfaces a Notice — on for a manual "sync now", off
+	 * for the background poll, which should not nag every tick just because
+	 * the Kobo is asleep. */
 	private async syncNow(announce: boolean) {
-		if (announce) {
-			await this.guarded(() => this.push(), "Push");
-			await this.guarded(() => this.pull(), "Pull");
-		} else {
-			await this.silently(() => this.push());
-			await this.silently(() => this.pull());
-		}
-	}
-
-	private async guarded(action: () => Promise<string>, label: string) {
 		try {
-			const message = await action();
-			new Notice(`${label}: ${message}`);
+			const message = await this.sync();
+			if (announce) {
+				new Notice(`Sync: ${message}`);
+			}
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			new Notice(`${label} failed: ${message}`);
-		}
-	}
-
-	private async silently(action: () => Promise<string>) {
-		try {
-			await action();
-		} catch {
-			// Expected on a background tick: the reader can be asleep,
-			// unreachable, or simply have nothing pending. A manual sync
-			// (see `guarded`) is where a real problem should surface.
+			if (announce) {
+				const message = error instanceof Error ? error.message : String(error);
+				new Notice(`Sync failed: ${message}`);
+			}
 		}
 	}
 
@@ -207,126 +148,26 @@ export default class ClippingsSyncPlugin extends Plugin {
 		return adapter.getBasePath();
 	}
 
-	private requireDevice(): string {
-		if (!this.settings.deviceHost.trim()) {
-			throw new Error("set the Kobo's address in Clippings Sync settings first");
-		}
-		return this.settings.deviceHost.trim();
-	}
-
-	private async push(): Promise<string> {
-		const device = this.requireDevice();
+	/** `kobo stash sync` merges what was marked read or tagged on the reader
+	 * into the notes, then mirrors the folder back to the device. */
+	private async sync(): Promise<string> {
+		const device = this.settings.deviceHost.trim();
 		const dir = path.join(this.basePath(), this.settings.clippingsFolder);
 		const output = await run(this.settings.koboPath, [
-			"clippings",
-			"push",
+			"stash",
+			"sync",
 			dir,
-			"--device",
-			device,
+			// Without an address, kobo uses the reader saved by `kobo setup`.
+			...(device ? ["--device", device] : []),
 		]);
-		return output.trim() || "pushed";
-	}
-
-	private async pull(): Promise<string> {
-		const device = this.requireDevice();
-		const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "clippings-sync-"));
-		try {
-			await run(this.settings.koboPath, [
-				"export",
-				"--app",
-				"clippings",
-				"--device",
-				device,
-				"--out",
-				tmp,
-			]);
-			const entries = await fs.readdir(tmp);
-			const received = entries.find((name) => name.startsWith(EXPORT_TITLE));
-			if (!received) {
-				return "nothing to merge";
-			}
-			const raw = await fs.readFile(path.join(tmp, received), "utf8");
-			const edits = parsePendingEdits(raw);
-			let merged = 0;
-			for (const edit of edits) {
-				if (await this.applyEdit(edit)) {
-					merged += 1;
-				}
-			}
-			return `merged ${merged} of ${edits.length} change(s)`;
-		} finally {
-			await fs.rm(tmp, { recursive: true, force: true });
-		}
-	}
-
-	private async applyEdit(edit: PendingEdit): Promise<boolean> {
-		const vaultPath = normalizePath(
-			`${this.settings.clippingsFolder}/${edit.path}`,
-		);
-		const file = this.app.vault.getAbstractFileByPath(vaultPath);
-		if (!(file instanceof TFile)) {
-			return false;
-		}
-		await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
-			frontmatter.read = edit.read;
-			const existing = existingTags(frontmatter.tags);
-			const merged = new Set(existing.map((tag) => tag.toLowerCase()));
-			const tags = [...existing];
-			for (const tag of edit.added_tags) {
-				if (!merged.has(tag.toLowerCase())) {
-					tags.push(tag);
-					merged.add(tag.toLowerCase());
-				}
-			}
-			frontmatter.tags = tags;
-		});
-		return true;
+		return output.trim() || "synced";
 	}
 }
 
-/** A note's existing `tags` frontmatter, which Obsidian may store as a list,
- * a single string, or leave unset. */
-function existingTags(tags: unknown): string[] {
-	if (Array.isArray(tags)) {
-		return tags.filter((tag): tag is string => typeof tag === "string");
-	}
-	if (typeof tags === "string" && tags) {
-		return [tags];
-	}
-	return [];
-}
+class StashSyncSettingTab extends PluginSettingTab {
+	plugin: StashSyncPlugin;
 
-function parsePendingEdits(raw: string): PendingEdit[] {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(raw);
-	} catch {
-		throw new Error("the reader sent a sync file this plugin could not read");
-	}
-	const edits = (parsed as { edits?: unknown }).edits;
-	if (!Array.isArray(edits)) {
-		return [];
-	}
-	return edits
-		.filter(
-			(edit): edit is PendingEdit =>
-				typeof edit === "object" &&
-				edit !== null &&
-				typeof (edit as PendingEdit).path === "string",
-		)
-		.map((edit) => ({
-			path: edit.path,
-			read: Boolean(edit.read),
-			added_tags: Array.isArray(edit.added_tags)
-				? edit.added_tags.filter((tag: unknown): tag is string => typeof tag === "string")
-				: [],
-		}));
-}
-
-class ClippingsSyncSettingTab extends PluginSettingTab {
-	plugin: ClippingsSyncPlugin;
-
-	constructor(app: App, plugin: ClippingsSyncPlugin) {
+	constructor(app: App, plugin: StashSyncPlugin) {
 		super(app, plugin);
 		this.plugin = plugin;
 	}
@@ -335,7 +176,7 @@ class ClippingsSyncSettingTab extends PluginSettingTab {
 		return [
 			{
 				name: "Kobo address",
-				desc: "The reader's IP address on your Wi-Fi (Settings > Wi-Fi on the Kobo).",
+				desc: "Optional. Leave blank to use the reader saved by kobo setup, or enter its IP address on your Wi-Fi.",
 				control: {
 					type: "text",
 					key: "deviceHost",
@@ -362,7 +203,7 @@ class ClippingsSyncSettingTab extends PluginSettingTab {
 			},
 			{
 				name: "Sync interval (minutes)",
-				desc: "How often to push and pull automatically while Obsidian is open. Set to 0 to disable automatic syncing.",
+				desc: "How often to sync automatically while Obsidian is open. Set to 0 to disable automatic syncing.",
 				control: {
 					type: "number",
 					key: "pollMinutes",
@@ -390,6 +231,6 @@ class ClippingsSyncSettingTab extends PluginSettingTab {
 
 }
 
-function settingsRecord(settings: ClippingsSyncSettings): Record<string, unknown> {
+function settingsRecord(settings: StashSyncSettings): Record<string, unknown> {
 	return settings as unknown as Record<string, unknown>;
 }

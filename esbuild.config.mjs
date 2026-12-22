@@ -2,7 +2,7 @@ import esbuild from "esbuild";
 import process from "process";
 import { builtinModules } from "node:module";
 
-const banner = `/* clippings-sync: built, not for direct editing. Edit main.ts instead. */`;
+const banner = `/* stash-sync: built, not for direct editing. Edit main.ts instead. */`;
 
 const production = process.argv[2] === "production";
 
