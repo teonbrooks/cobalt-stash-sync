@@ -65,7 +65,7 @@ export default class StashSyncPlugin extends Plugin {
 	async onload() {
 		await this.loadSettings();
 
-		this.addRibbonIcon("refresh-cw", "Sync Stash with Kobo", async () => {
+		this.addRibbonIcon("book-open-check", "Sync Stash with Kobo", async () => {
 			await this.syncNow(true);
 		});
 
