@@ -61,9 +61,9 @@ Once installed, open **Settings → Stash Sync** in Obsidian. The defaults work 
 ## Using it
 
 - **Sync now** — the open-book check icon in the left ribbon, or the command palette's **Sync with Kobo now**. Merges whatever was marked read or tagged on the device into your notes, then updates the notes on the device.
-- **Automatic sync** — runs on the interval you set, plus once when Obsidian starts. It fails silently on a quiet tick (the reader asleep or unreachable is normal, not an error); a manual sync reports what went wrong if something's actually broken.
+- **Automatic sync** — runs on the interval you set, plus once when Obsidian starts. Neither happens when the interval is `0`. It fails silently on a quiet tick (the reader asleep or unreachable is normal, not an error); a manual sync reports what went wrong if something's actually broken.
 
-A manual sync reports what was updated and sent in a small notice.
+A manual sync shows a "Syncing" notice while it runs, then reports what was updated and sent.
 
 ## How it works
 

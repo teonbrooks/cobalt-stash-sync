@@ -84,7 +84,9 @@ export default class StashSyncPlugin extends Plugin {
 		// first background sync reads it.
 		this.registerInterval(
 			window.setTimeout(() => {
-				void this.syncNow(false);
+				if (this.settings.pollMinutes > 0) {
+					void this.syncNow(false);
+				}
 			}, 15_000),
 		);
 	}
@@ -127,6 +129,8 @@ export default class StashSyncPlugin extends Plugin {
 	 * for the background poll, which should not nag every tick just because
 	 * the Kobo is asleep. */
 	private async syncNow(announce: boolean) {
+		// Stays up until the sync ends: a large folder takes a while.
+		const progress = announce ? new Notice("Syncing with Kobo…", 0) : null;
 		try {
 			const message = await this.sync();
 			if (announce) {
@@ -137,6 +141,8 @@ export default class StashSyncPlugin extends Plugin {
 				const message = error instanceof Error ? error.message : String(error);
 				new Notice(`Sync failed: ${message}`);
 			}
+		} finally {
+			progress?.hide();
 		}
 	}
 

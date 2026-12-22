@@ -1,6 +1,6 @@
 {
   "name": "stash-sync",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Sync Web Clipper notes with the Stash app on a Kobo running Cobalt.",
   "main": "main.js",
   "scripts": {
