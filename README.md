@@ -20,14 +20,11 @@ Read your clipping backlog on a Kobo, mark articles read and tag them from the d
 
 ## Installing
 
-This plugin isn't in Obsidian's official Community Plugins directory (yet), so install it with [BRAT](https://github.com/TfTHacker/obsidian42-brat):
+[Stash Sync](https://community.obsidian.md/plugins/stash-sync) is in Obsidian's Community Plugins directory:
 
-1. Install **BRAT** from Community Plugins if you don't already have it.
-2. Open BRAT's settings, or run the command palette action **BRAT: Add a beta plugin for testing**.
-3. Paste this repository's URL: `https://github.com/teonbrooks/cobalt-stash-sync`.
-4. Enable **Stash Sync** under Community Plugins once BRAT finishes installing it.
-
-BRAT will also keep it updated as new releases are published here.
+1. Open **Settings → Community plugins** and click **Browse**.
+2. Search for **Stash Sync**, then click **Install**.
+3. Click **Enable**.
 
 ## Choosing your Kobo
 
